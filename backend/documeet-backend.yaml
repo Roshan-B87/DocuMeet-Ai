@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: documeet-backend
+  labels:
+    app: documeet
+    tier: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: documeet
+      tier: backend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: documeet
+        tier: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001          # matches the user created in backend/Dockerfile
+      containers:
+        - name: backend
+          image: docker.io/roshan00b/documeet-backend:v2  # <- change to your pushed image
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: NVIDIA_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: documeet-secrets
+                  key: NVIDIA_API_KEY
+            # Origin(s) the browser loads the frontend from (comma-separated)
+            - name: ALLOWED_ORIGINS
+              value: "http://localhost:3000,http://127.0.0.1:3000"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # /debate runs in a worker thread (def, not async def), so /health stays
+          # responsive during long debates and a normal liveness probe is safe.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: documeet-backend
+  labels:
+    app: documeet
+    tier: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: documeet
+    tier: backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
