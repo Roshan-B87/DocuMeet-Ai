@@ -114,4 +114,7 @@ jobs:
             | tar xz kubeconform
 
       - name: Validate manifests
-        run: ./kubeconform -strict -summary k8s/
+        run: |
+          ./kubeconform -strict -summary \
+            backend/documeet-backend.yaml \
+            frontend/documeet-frontend.yaml
